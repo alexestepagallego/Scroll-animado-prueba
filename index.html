@@ -3,34 +3,65 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Image Sequence — Scroll Animation</title>
+  <title>AURA — Café de Especialidad</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300&family=Inter:wght@300;400&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
   <div id="loading-overlay">
-    <p class="loading-label">CARGANDO SECUENCIA</p>
-    <div class="loading-track">
-      <div class="loading-bar" id="loading-bar"></div>
-    </div>
+    <p class="loading-label">CARGANDO</p>
+    <div class="loading-track"><div class="loading-bar" id="loading-bar"></div></div>
     <p class="loading-count" id="loading-count">0 / 121</p>
   </div>
 
-  <!-- La altura de este div controla la "duración" del scroll -->
-  <div id="scroll-container">
-    <div class="sticky-wrapper">
-      <canvas id="canvas"></canvas>
+  <!--
+    #anim-wrapper: div vacío que le da la "duración" al scroll.
+    GSAP pineará #scene dentro de él y añadirá el espacio automáticamente.
+  -->
+  <div id="anim-wrapper">
+    <div id="scene">
+
+      <nav>
+        <a href="#" class="nav-logo">AURA</a>
+        <ul class="nav-links">
+          <li><a href="#">Café</a></li>
+          <li><a href="#">Origen</a></li>
+          <li><a href="#">Tienda</a></li>
+        </ul>
+      </nav>
+
+      <div class="scene-content">
+        <p class="eyebrow">Colección 2025</p>
+        <h1>El arte del<br>café perfecto</h1>
+
+        <div class="canvas-frame">
+          <canvas id="canvas"></canvas>
+          <div class="canvas-vignette"></div>
+        </div>
+
+        <p class="tagline">Tostado lento &middot; Origen único &middot; Sabor eterno</p>
+      </div>
 
       <div class="scroll-hint" id="scroll-hint">
-        <span>Scroll</span>
+        <span>Descúbrelo</span>
         <div class="hint-line"></div>
       </div>
 
       <div class="frame-badge" id="frame-badge">1 / 121</div>
+
     </div>
   </div>
 
-  <!-- GSAP + ScrollTrigger via CDN -->
+  <!-- Sección que aparece al terminar la animación -->
+  <section class="outro">
+    <p class="outro-eyebrow">La experiencia completa</p>
+    <h2>Cada grano<br>cuenta una historia</h2>
+    <a href="#" class="outro-cta">Explorar colección</a>
+  </section>
+
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/ScrollTrigger.min.js"></script>
   <script src="script.js"></script>

@@ -1,76 +1,72 @@
 'use strict';
 
-/* ── Config ─────────────────────────────────────────────────────────────── */
-const TOTAL_FRAMES = 121;
-
-// Las imágenes están en la misma carpeta que index.html
+/* ── Config ──────────────────────────────────────────────────────────────
+   SCROLL_PIXELS: píxeles totales de scroll para recorrer los 121 frames.
+   Aumenta para ir más despacio, reduce para ir más rápido.
+──────────────────────────────────────────────────────────────────────── */
+const TOTAL_FRAMES  = 121;
+const SCROLL_PIXELS = 4000;
 const frameSrc = (n) => `frame_${String(n).padStart(4, '0')}.webp`;
 
-/* ── DOM ────────────────────────────────────────────────────────────────── */
+/* ── DOM ─────────────────────────────────────────────────────────────────  */
 const canvas         = document.getElementById('canvas');
-const ctx            = canvas.getContext('2d', { alpha: false }); // alpha:false = más rápido
+const ctx            = canvas.getContext('2d', { alpha: false }); // más rápido sin alpha
+const canvasFrame    = document.querySelector('.canvas-frame');
 const loadingOverlay = document.getElementById('loading-overlay');
 const loadingBar     = document.getElementById('loading-bar');
 const loadingCount   = document.getElementById('loading-count');
 const frameBadge     = document.getElementById('frame-badge');
 const scrollHint     = document.getElementById('scroll-hint');
 
-/* ── State ──────────────────────────────────────────────────────────────── */
-const images     = new Array(TOTAL_FRAMES); // array pre-dimensionado
+/* ── State ───────────────────────────────────────────────────────────────  */
+const images     = new Array(TOTAL_FRAMES);
 let currentIndex = 0;
-let pendingIndex = null;   // frame solicitado pero aún no renderizado
-let rafPending   = false;  // hay un RAF en vuelo
+let pendingIndex = null;
+let rafPending   = false;
+let canvasCSSW   = 0;
+let canvasCSSH   = 0;
+let imageAspect  = 9 / 16; // se actualiza cuando carga la primera imagen
 
 /* ═══════════════════════════════════════════════════════════════════════
    CANVAS SIZING
-   Se aplica el devicePixelRatio para pantallas Retina/HiDPI.
-   Los atributos width/height son píxeles físicos; el CSS los escala al
-   tamaño visual deseado. Usamos setTransform para que el espacio de
-   coordenadas de drawImage siga siendo en píxeles CSS.
+   El canvas ocupa el ancho del .canvas-frame (definido por CSS).
+   La altura se calcula manteniendo el aspect ratio del vídeo original.
+   Se aplica devicePixelRatio para nitidez en pantallas Retina.
 ════════════════════════════════════════════════════════════════════════ */
 function resizeCanvas() {
-  const w   = window.innerWidth;
-  const h   = window.innerHeight;
+  canvasCSSW = canvasFrame.offsetWidth;
+  canvasCSSH = Math.round(canvasCSSW * imageAspect);
+
+  canvasFrame.style.height = canvasCSSH + 'px';
+
   const dpr = window.devicePixelRatio || 1;
+  canvas.width        = canvasCSSW * dpr;
+  canvas.height       = canvasCSSH * dpr;
+  canvas.style.width  = canvasCSSW + 'px';
+  canvas.style.height = canvasCSSH + 'px';
 
-  canvas.width        = w * dpr;
-  canvas.height       = h * dpr;
-  canvas.style.width  = w + 'px';
-  canvas.style.height = h + 'px';
-
-  // Resetea la transformación interna y aplica el factor DPR.
-  // Esto permite usar coordenadas CSS en drawImage sin pensar en DPR.
+  // setTransform resetea la matriz y aplica DPR en un solo paso,
+  // así drawImage siempre trabaja en coordenadas CSS (no físicas).
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
    DRAW
-   Dibuja un frame concreto centrado y escalado (object-fit: contain).
+   Rellena el canvas con el frame solicitado, estirado al 100% del canvas
+   (el aspect ratio ya está garantizado por resizeCanvas).
 ════════════════════════════════════════════════════════════════════════ */
 function drawFrame(index) {
   const img = images[index];
   if (!img || !img.complete || img.naturalWidth === 0) return;
-
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-
-  // Escala uniforme para que quepa completo (contain)
-  const scale  = Math.min(vw / img.naturalWidth, vh / img.naturalHeight);
-  const drawW  = img.naturalWidth  * scale;
-  const drawH  = img.naturalHeight * scale;
-  const drawX  = (vw - drawW) / 2;
-  const drawY  = (vh - drawH) / 2;
-
-  ctx.clearRect(0, 0, vw, vh);
-  ctx.drawImage(img, drawX, drawY, drawW, drawH);
-
+  ctx.clearRect(0, 0, canvasCSSW, canvasCSSH);
+  ctx.drawImage(img, 0, 0, canvasCSSW, canvasCSSH);
   frameBadge.textContent = `${index + 1} / ${TOTAL_FRAMES}`;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   RAF-THROTTLE
-   Evita múltiples drawImage por frame de animación cuando el scroll
-   dispara varios eventos onUpdate en un mismo tick de render.
+   RAF THROTTLE
+   Si ScrollTrigger dispara varios onUpdate en el mismo tick de 16ms,
+   solo ejecutamos un drawImage al inicio del siguiente frame de render.
 ════════════════════════════════════════════════════════════════════════ */
 function scheduleDraw(index) {
   pendingIndex = index;
@@ -86,9 +82,9 @@ function scheduleDraw(index) {
 
 /* ═══════════════════════════════════════════════════════════════════════
    PRELOAD
-   Carga las 121 imágenes en paralelo y las almacena en el array `images`.
-   onProgress recibe el porcentaje (0–1) y el número de imágenes cargadas.
-   onComplete se invoca cuando todas están listas (o han fallado).
+   Lanza las 121 peticiones en paralelo (el navegador las gestiona con
+   su connection pool). Cada imagen se guarda en `images[i]` en cuanto
+   llega, sin bloquear el resto.
 ════════════════════════════════════════════════════════════════════════ */
 function preloadAll(onProgress, onComplete) {
   let loaded = 0;
@@ -96,14 +92,24 @@ function preloadAll(onProgress, onComplete) {
   for (let i = 0; i < TOTAL_FRAMES; i++) {
     const img = new Image();
 
-    const settle = () => {
+    img.onload = () => {
+      if (i === 0) {
+        // Usamos las dimensiones reales del vídeo para el aspect ratio
+        imageAspect = img.naturalHeight / img.naturalWidth;
+        resizeCanvas();
+        drawFrame(0);
+      }
       loaded++;
       onProgress(loaded / TOTAL_FRAMES, loaded);
       if (loaded === TOTAL_FRAMES) onComplete();
     };
 
-    img.onload  = settle;
-    img.onerror = settle; // no bloqueamos si un frame falta
+    img.onerror = () => {
+      // No bloqueamos si falta algún frame
+      loaded++;
+      onProgress(loaded / TOTAL_FRAMES, loaded);
+      if (loaded === TOTAL_FRAMES) onComplete();
+    };
 
     img.src   = frameSrc(i + 1);
     images[i] = img;
@@ -111,46 +117,48 @@ function preloadAll(onProgress, onComplete) {
 }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   SCROLLTRIGGER
-   - trigger: el div alto que actúa como "timeline"
-   - scrub: true  → sincronización 1:1 con la posición de scroll (sin lag)
-     Usa scrub: 0.8 si prefieres un efecto de "seguimiento suave".
-   - El progreso (0 → 1) se mapea al índice de frame (0 → 120).
+   SCROLL ANIMATION
+   Usamos gsap.to() sobre un objeto proxy en lugar de un tween vacío:
+   esto nos da interpolación suave del índice de frame.
+
+   pin: '#scene' → GSAP fija el elemento en el viewport mientras dure
+   la animación y añade el espacio de scroll automáticamente en
+   #anim-wrapper. Es más fiable que position:sticky porque no depende
+   de ninguna regla CSS de overflow en los ancestros.
 ════════════════════════════════════════════════════════════════════════ */
 function initScrollAnimation() {
   gsap.registerPlugin(ScrollTrigger);
 
-  ScrollTrigger.create({
-    trigger : '#scroll-container',
-    start   : 'top top',
-    end     : 'bottom bottom',
-    scrub   : true,
-    onUpdate(self) {
-      const index = Math.min(
-        Math.round(self.progress * (TOTAL_FRAMES - 1)),
-        TOTAL_FRAMES - 1
-      );
+  const proxy = { frame: 0 };
 
+  gsap.to(proxy, {
+    frame   : TOTAL_FRAMES - 1,
+    ease    : 'none',
+    onUpdate() {
+      const index = Math.min(Math.round(proxy.frame), TOTAL_FRAMES - 1);
       if (index !== currentIndex) {
         currentIndex = index;
         scheduleDraw(currentIndex);
       }
-
-      if (self.progress > 0.01) {
+      if (proxy.frame > 1.5) {
         scrollHint.classList.add('hidden');
       }
+    },
+    scrollTrigger: {
+      trigger  : '#anim-wrapper',
+      start    : 'top top',
+      end      : `+=${SCROLL_PIXELS}`,
+      scrub    : true,      // sin lag; usa scrub:0.8 para seguimiento suavizado
+      pin      : '#scene',  // GSAP gestiona el pinning, no CSS
     },
   });
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   INIT
-════════════════════════════════════════════════════════════════════════ */
-resizeCanvas();
-
+/* ── Init ────────────────────────────────────────────────────────────────  */
 window.addEventListener('resize', () => {
   resizeCanvas();
-  drawFrame(currentIndex); // redibuja con el nuevo tamaño
+  drawFrame(currentIndex);
+  ScrollTrigger.refresh(); // recalcula offsets tras cambio de viewport
 });
 
 preloadAll(
@@ -159,10 +167,8 @@ preloadAll(
     loadingCount.textContent = `${loaded} / ${TOTAL_FRAMES}`;
   },
   () => {
-    drawFrame(0);
     loadingOverlay.classList.add('hidden');
-
-    // Espera a que el overlay termine de desvanecer antes de iniciar
-    setTimeout(initScrollAnimation, 400);
+    // Pequeña espera para que el fade del overlay no interfiera con GSAP
+    setTimeout(initScrollAnimation, 450);
   }
 );
