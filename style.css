@@ -1,0 +1,142 @@
+/* ── Reset ───────────────────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:     #080808;
+  --fg:     #ffffff;
+  --muted:  rgba(255, 255, 255, 0.35);
+  --border: rgba(255, 255, 255, 0.10);
+}
+
+html, body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  overflow-x: hidden;
+}
+
+/* ── Loading overlay ─────────────────────────────────────────────────── */
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  z-index: 300;
+  transition: opacity 0.7s ease, visibility 0.7s ease;
+}
+
+#loading-overlay.hidden {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.loading-label {
+  font-size: 10px;
+  letter-spacing: 0.3em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.loading-track {
+  width: 180px;
+  height: 1px;
+  background: var(--border);
+  border-radius: 1px;
+  overflow: hidden;
+}
+
+.loading-bar {
+  height: 100%;
+  width: 0%;
+  background: var(--fg);
+  border-radius: 1px;
+  transition: width 0.06s linear;
+}
+
+.loading-count {
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  color: rgba(255,255,255,0.18);
+}
+
+/* ── Scroll container (altura = duración de la animación) ────────────── */
+#scroll-container {
+  /* 500vh → a mayor valor, más lento pasan los frames al hacer scroll */
+  height: 500vh;
+  position: relative;
+}
+
+/* ── Sticky wrapper ──────────────────────────────────────────────────── */
+.sticky-wrapper {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* ── Canvas (JS controla width/height reales vía DPR) ────────────────── */
+#canvas {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+/* ── Scroll hint ─────────────────────────────────────────────────────── */
+.scroll-hint {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 10px;
+  letter-spacing: 0.25em;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: opacity 0.5s ease;
+  pointer-events: none;
+}
+
+.scroll-hint.hidden { opacity: 0; }
+
+.hint-line {
+  width: 1px;
+  height: 36px;
+  background: var(--muted);
+  animation: pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.25; transform: scaleY(0.8); }
+  50%       { opacity: 0.70; transform: scaleY(1.0); }
+}
+
+/* ── Frame badge (debug counter) ─────────────────────────────────────── */
+.frame-badge {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  padding: 5px 13px;
+  background: rgba(0, 0, 0, 0.50);
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: var(--muted);
+  pointer-events: none;
+  z-index: 10;
+}
